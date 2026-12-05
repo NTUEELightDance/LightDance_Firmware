@@ -85,3 +85,7 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 .directory
+
+*/sdkconfig
+*/local.cmake
+*/.wrangler
