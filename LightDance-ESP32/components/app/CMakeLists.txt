@@ -1,2 +1,3 @@
-idf_component_register(SRCS "app.c"
-                    INCLUDE_DIRS "include")
+idf_component_register(SRCS "app_fsm.c" "app.c"
+                    INCLUDE_DIRS "include"
+                    )
