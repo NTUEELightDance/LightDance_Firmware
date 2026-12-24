@@ -24,8 +24,11 @@ managed_components/
 sdkconfig.old
 sdkconfig.*.old
 flasher_args.json
-# Keep sdkconfig, sdkconfig.defaults*, partitions.csv, and dependencies.lock tracked.
-# Firmware .bin files generated under build/ are already ignored.
+local.cmake
+
+# Top-level projects use local sdkconfig files. Legacy examples track theirs.
+/*/sdkconfig
+# Keep sdkconfig.defaults*, partitions.csv, and dependencies.lock available to Git.
 
 # Compiled artifacts
 *.o
@@ -54,6 +57,18 @@ dist/
 .coverage.*
 htmlcov/
 
+# Cloudflare Wrangler caches and local development settings
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+!.dev.vars.template
+.env
+.env.*
+!.env.example
+!.env.template
+!.env.sample
+
 # Generated pattern tables (gen_breath.py writes to the working directory)
 control.dat
 frame.dat
@@ -64,6 +79,10 @@ frame.dat
 .cache/
 .ccls-cache/
 .clangd/
+*.user
+*.workspace
+*.suo
+*.sln.docstates
 # Keep .clangd configuration files and .devcontainer/ tracked.
 
 # Logs, temporary files, and editor backups
@@ -85,7 +104,3 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 .directory
-
-*/sdkconfig
-*/local.cmake
-*/.wrangler
