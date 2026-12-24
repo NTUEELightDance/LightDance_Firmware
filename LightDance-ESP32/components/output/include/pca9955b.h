@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <stdbool.h>
 
 #include "i2c_master.h"
 #include "esp_err.h"
