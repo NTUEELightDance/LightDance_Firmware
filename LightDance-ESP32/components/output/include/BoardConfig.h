@@ -28,6 +28,7 @@
 #define PCA9955B_PWM0_ADDR 0x08 // Address of PWM0 register
 #define PCA9955B_AUTO_INC 0x80  // Auto-Increment for all registers
 #define PCA9955B_IREFALL_ADDR 0x45
+#define PCA9955B_PWM0_AUTO_INC_CMD (PCA9955B_PWM0_ADDR | PCA9955B_AUTO_INC) // command byte
 
 /*================================================================*/
 // WS2812B from LD_CORE

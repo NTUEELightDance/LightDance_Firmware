@@ -22,7 +22,6 @@ typedef struct
 
 typedef struct
 {
-    uint8_t command_byte;
     i2c_master_dev_handle_t i2c_dev_handle;
     uint8_t i2c_addr;
     bool need_reset_IREF;
@@ -36,6 +35,5 @@ esp_err_t pca9955b_init(pca9955b_dev_t *pca9955b, uint8_t i2c_addr, i2c_master_b
 esp_err_t pca9955b_del(pca9955b_dev_t *pca9955b);
 
 // get frame data and transmit through i2c
-esp_err_t pca9955b_write_grb(pca9955b_dev_t *pca9955b);
-esp_err_t pca9955b_show(pca9955b_dev_t *pca9955b);
-esp_err_t pca9955b_write_grb_and_show(pca9955b_dev_t *pca9955b);
+esp_err_t pca9955b_show_individual(pca9955b_dev_t *pca9955b, const grb8_t *data_buf, const uint8_t idx);
+esp_err_t pca9955b_show_all(pca9955b_dev_t *pca9955b, const grb8_t *data_buf);
