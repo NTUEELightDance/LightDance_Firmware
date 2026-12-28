@@ -107,3 +107,7 @@ esp_err_t pca9955b_init(pca9955b_dev_t *pca9955b, uint8_t i2c_addr, i2c_master_b
     }
     return ret;
 }
+
+esp_err_t pca9955b_del(pca9955b_dev_t *pca9955b)
+{
+}
