@@ -112,20 +112,26 @@ esp_err_t pca9955b_del(pca9955b_dev_t *pca9955b)
 {
     if (!pca9955b)
     {
-        ESP_LOGD(TAG, "pca99955b deletion: pca9955b device object does not exist.");
+        ESP_LOGD(TAG, "pca9955b deinitialization: pca9955b device object does not exist.");
         return ESP_OK;
     }
     else if (!pca9955b->i2c_dev_handle)
     {
-        ESP_LOGD(TAG, "pca99955b deletion: pca9955b device object does not connect to the bus.");
+        ESP_LOGD(TAG, "pca9955b deinitialization: pca9955b device object does not connect to the bus.");
         memset(pca9955b, 0, sizeof(*pca9955b));
         return ESP_OK;
     }
     else
     {
-        ESP_LOGD(TAG, "pca99955b deletion: disconnect pca9955b device object from the bus.");
-        i2c_master_bus_rm_device(pca9955b->i2c_dev_handle);
-        pca9955b->i2c_dev_handle = NULL;
+        esp_err_t dev_ret = i2c_master_transmit(pca9955b->i2c_dev_handle, (const uint8_t *)&all_black_buffer, sizeof(pca9955b_buffer_t), LD_CFG_I2C_TIMEOUT_MS);
+        if (dev_ret != ESP_OK)
+        {
+            ESP_LOGW(TAG, "Black out all LED failed: address=0x%02x err=%s", pca9955b->i2c_addr, esp_err_to_name(dev_ret));
+        }
+        esp_err_t ret = i2c_master_bus_rm_device(pca9955b->i2c_dev_handle);
+        ESP_RETURN_ON_ERROR(ret, TAG, "I2C device removal failed, address=0x%02x", pca9955b->i2c_addr);
+        memset(pca9955b, 0, sizeof(*pca9955b));
+        ESP_LOGD(TAG, "pca9955b deinitialization: disconnect pca9955b device object from the bus.");
         return ESP_OK;
     }
 }
