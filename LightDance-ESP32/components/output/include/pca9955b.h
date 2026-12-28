@@ -2,8 +2,23 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "i2c_master.h"
+#include "BoardConfig.h"
+#include "driver/i2c_master.h"
+#include "driver/gpio.h"
 #include "esp_err.h"
+
+typedef struct
+{
+    uint8_t command_byte;
+    union
+    {
+        uint8_t data[LD_BOARD_PCA9955B_BUFFER_DATA_LEN]; /*!< Raw access to channel color payload */
+        struct
+        {
+            uint8_t ch[LD_BOARD_PCA9955B_RGB_PER_IC][LD_BOARD_PCA9955B_COLOR_BYTES_PER_PIXEL]; /*!< logical mapping: RGB channels per device */
+        };
+    };
+} pca9955b_buffer_t;
 
 typedef struct
 {

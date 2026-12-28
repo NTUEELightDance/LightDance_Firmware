@@ -1,11 +1,16 @@
 #include <string.h>
 
-#include "BoardConfig.h"
+#include "esp_check.h"
+#include "esp_log.h"
+
 #include "pca9955b.h"
 static const char *TAG = "PCA9955B";
 
 static const uint8_t IREF_cmd[2] = {PCA9955B_IREFALL_ADDR, 0xff};
-static const uint8_t all_black_command[15] = {0};
+static const pca9955b_buffer_t all_black_buffer = {
+    .command_byte = PCA9955B_PWM0_ADDR | PCA9955B_AUTO_INC,
+    .data = {0},
+};
 static inline bool unexpected_input_pin(gpio_num_t gpio_pin)
 {
     return (gpio_pin == GPIO_NUM_6) || (gpio_pin == GPIO_NUM_7) || (gpio_pin == GPIO_NUM_8) || (gpio_pin == GPIO_NUM_9) || (gpio_pin == GPIO_NUM_10) || (gpio_pin == GPIO_NUM_11);
@@ -76,38 +81,51 @@ esp_err_t pca9955b_init(pca9955b_dev_t *pca9955b, uint8_t i2c_addr, i2c_master_b
     };
 
     ret = i2c_master_bus_add_device(i2c_bus_handle, &i2c_dev_config, &pca9955b->i2c_dev_handle);
-    if (ret != ESP_OK)
-    {
-        ESP_LOGE(TAG, "I2C device registration unsuccessful: address=0x%02x err=%s", i2c_addr, esp_err_to_name(ret));
-        pca9955b->i2c_dev_handle = NULL;
-        return ret;
-    }
+    ESP_GOTO_ON_ERROR(ret, err, TAG, "I2C device registration unsuccessful: address=0x%02x", i2c_addr);
 
     ESP_LOGD(TAG, "I2C device registration successful: address=0x%02x", i2c_addr);
     ESP_LOGD(TAG, "pca9955b start to sent initial all zero signals");
 
     // write all IREF to 0xff
     ret = i2c_master_transmit(pca9955b->i2c_dev_handle, IREF_cmd, sizeof(IREF_cmd), LD_CFG_I2C_TIMEOUT_MS);
-    if (ret != ESP_OK)
-    {
-        ESP_LOGE(TAG, "I2C device set IREF unsuccessful: address=0x%02x err=%s", i2c_addr, esp_err_to_name(ret));
-        i2c_master_bus_rm_device(pca9955b->i2c_dev_handle);
-        pca9955b->i2c_dev_handle = NULL;
-        return ret;
-    }
+    ESP_GOTO_ON_ERROR(ret, err_dev, TAG, "I2C device set IREF unsuccessful: address=0x%02x", i2c_addr);
 
     // I2C send all 0 signal to clear LED output (black)
-    ret = i2c_master_transmit(pca9955b->i2c_dev_handle, &all_black_command, sizeof(all_black_command), LD_CFG_I2C_TIMEOUT_MS);
-    if (ret != ESP_OK)
+    ret = i2c_master_transmit(pca9955b->i2c_dev_handle, (const uint8_t *)&all_black_buffer, sizeof(pca9955b_buffer_t), LD_CFG_I2C_TIMEOUT_MS);
+    ESP_GOTO_ON_ERROR(ret, err_dev, TAG, "I2C device write all black command unsuccessful: address=0x%02x ", i2c_addr);
+
+    return ESP_OK;
+
+err:
+    pca9955b->i2c_dev_handle = NULL;
+    return ret;
+err_dev:
+    if (pca9955b->i2c_dev_handle)
     {
-        ESP_LOGE(TAG, "I2C device write all black command unsuccessful: address=0x%02x err=%s", i2c_addr, esp_err_to_name(ret));
         i2c_master_bus_rm_device(pca9955b->i2c_dev_handle);
         pca9955b->i2c_dev_handle = NULL;
-        return ret;
     }
     return ret;
 }
 
 esp_err_t pca9955b_del(pca9955b_dev_t *pca9955b)
 {
+    if (!pca9955b)
+    {
+        ESP_LOGD(TAG, "pca99955b deletion: pca9955b device object does not exist.");
+        return ESP_OK;
+    }
+    else if (!pca9955b->i2c_dev_handle)
+    {
+        ESP_LOGD(TAG, "pca99955b deletion: pca9955b device object does not connect to the bus.");
+        memset(pca9955b, 0, sizeof(*pca9955b));
+        return ESP_OK;
+    }
+    else
+    {
+        ESP_LOGD(TAG, "pca99955b deletion: disconnect pca9955b device object from the bus.");
+        i2c_master_bus_rm_device(pca9955b->i2c_dev_handle);
+        pca9955b->i2c_dev_handle = NULL;
+        return ESP_OK;
+    }
 }
