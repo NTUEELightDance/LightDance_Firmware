@@ -1,5 +1,4 @@
 #pragma once
-#include <stdint.h>
 
 #include "driver/rmt_encoder.h"
 #include "driver/rmt_tx.h"

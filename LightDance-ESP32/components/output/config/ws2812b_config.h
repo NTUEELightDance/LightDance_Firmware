@@ -20,6 +20,10 @@
 /** WS2812B reset low duration in microseconds. */
 #define LD_BOARD_WS2812B_RESET_US 50
 
+/** encoder state: 0 -> send pixel data, 1 -> reset code */
+#define WS2812B_ENCODER_STATE_SEND_DATA 0
+#define WS2812B_ENCODER_STATE_SEND_RESET 1
+
 /** Convert WS2812B waveform durations into ticks by rounding up*/
 #define WS2812B_US_TO_TICKS(us)                                                                    \
     ((uint32_t)(0.5 + (us) * (LD_BOARD_WS2812B_RMT_RESOLUTION_HZ) / 1e6))
