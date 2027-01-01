@@ -10,14 +10,18 @@ static const rmt_transmit_config_t rmt_tx_config = {
 };
 static const uint8_t all_black_command_buf[LD_BOARD_WS2812B_BUFFER_DATA_LEN] = {0};
 // TODO
-static inline bool expected_gpio_pin(gpio_num_t pin) {
-    return true;
+static inline bool unexpected_gpio_pin(gpio_num_t gpio_pin) {
+    return (gpio_pin == GPIO_NUM_6) || (gpio_pin == GPIO_NUM_7) || (gpio_pin == GPIO_NUM_8) ||
+           (gpio_pin == GPIO_NUM_9) || (gpio_pin == GPIO_NUM_10) || (gpio_pin == GPIO_NUM_11) ||
+           !GPIO_IS_VALID_OUTPUT_GPIO(gpio_pin);
 }
 static esp_err_t rmt_new_ws2812b_channel(rmt_channel_handle_t* channel, gpio_num_t gpio_num) {
     ESP_RETURN_ON_FALSE(channel, ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b initialization failed: device pointer is NULL");
-    ESP_RETURN_ON_FALSE(expected_gpio_pin(gpio_num), ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b initialization failed: invalid gpio input pin");
+                        "ws2812b initialization failed: channel pointer is NULL, gpio=%d",
+                        gpio_num);
+    ESP_RETURN_ON_FALSE(!unexpected_gpio_pin(gpio_num), ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b initialization failed: invalid gpio output pin, gpio=%d",
+                        gpio_num);
 
     rmt_tx_channel_config_t tx_channel_config = {
         .gpio_num = gpio_num,
@@ -31,7 +35,7 @@ static esp_err_t rmt_new_ws2812b_channel(rmt_channel_handle_t* channel, gpio_num
 
     // create tx_channel, or return error
     ESP_RETURN_ON_ERROR(rmt_new_tx_channel(&tx_channel_config, channel), TAG,
-                        "RMT TX channel creation failed: gpio=%d", gpio_num);
+                        "RMT TX channel creation failed, gpio=%d", gpio_num);
     return ESP_OK;
 }
 
@@ -40,11 +44,15 @@ esp_err_t ws2812b_init(ws2812b_dev_t* ws2812b, gpio_num_t gpio_num, uint16_t pix
     bool rmt_enabled = false;
 
     ESP_RETURN_ON_FALSE(ws2812b, ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b initialization unsuccessful: device pointer is NULL");
-    ESP_RETURN_ON_FALSE(expected_gpio_pin(gpio_num), ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b initialization unsuccessful: invalid gpio input pin");
-    ESP_RETURN_ON_FALSE(pixel_num <= LD_BOARD_WS2812B_MAX_PIXEL_NUM, ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b initialization unsuccessful: invalid LED pixel number");
+                        "ws2812b initialization unsuccessful: device pointer is NULL, gpio=%d",
+                        gpio_num);
+    ESP_RETURN_ON_FALSE(!unexpected_gpio_pin(gpio_num), ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b initialization unsuccessful: invalid gpio output pin, gpio=%d",
+                        gpio_num);
+    ESP_RETURN_ON_FALSE(
+        pixel_num <= LD_BOARD_WS2812B_MAX_PIXEL_NUM, ESP_ERR_INVALID_ARG, TAG,
+        "ws2812b initialization unsuccessful: invalid LED pixel number, gpio=%d pixel_num=%u",
+        gpio_num, pixel_num);
 
     /** clear device */
     memset(ws2812b, 0, sizeof(ws2812b_dev_t));
@@ -88,6 +96,8 @@ esp_err_t ws2812b_init(ws2812b_dev_t* ws2812b, gpio_num_t gpio_num, uint16_t pix
                       "gpio=%d pixels=%u",
                       gpio_num, pixel_num);
 
+    ESP_LOGD(TAG, "ws2812b initialization successful, gpio=%d pixels=%u", gpio_num, pixel_num);
+
     return ESP_OK;
 
 err:
@@ -102,6 +112,7 @@ err:
         rmt_del_encoder(ws2812b->rmt_encoder);
         ws2812b->rmt_encoder = NULL;
     }
+    memset(ws2812b, 0, sizeof(ws2812b_dev_t));
     return ret;
 }
 
@@ -115,18 +126,22 @@ esp_err_t ws2812b_del(ws2812b_dev_t* ws2812b) {
 
     /** best effort send all black signal */
     if (ws2812b->rmt_channel && ws2812b->rmt_encoder) {
+        // prevent deinitialization before transmission ends
+        rmt_tx_wait_all_done(ws2812b->rmt_channel, LD_CFG_RMT_TIMEOUT_MS);
+
         ret = rmt_transmit(ws2812b->rmt_channel, ws2812b->rmt_encoder, all_black_command_buf,
                            LD_BOARD_WS2812B_BUFFER_DATA_LEN, &rmt_tx_config);
         if (ret != ESP_OK) {
             ESP_LOGW(TAG, "Black out all LED failed: gpio=%d err=%s", ws2812b->gpio_num,
                      esp_err_to_name(ret));
-        }
-        ret = rmt_tx_wait_all_done(ws2812b->rmt_channel, LD_CFG_RMT_TIMEOUT_MS);
-        if (ret != ESP_OK) {
-            ESP_LOGW(TAG, "Black out all LED timeout: gpio=%d err=%s", ws2812b->gpio_num,
-                     esp_err_to_name(ret));
         } else {
-            ESP_LOGD(TAG, "Black out all LED successful: gpio=%d", ws2812b->gpio_num);
+            ret = rmt_tx_wait_all_done(ws2812b->rmt_channel, LD_CFG_RMT_TIMEOUT_MS);
+            if (ret != ESP_OK) {
+                ESP_LOGW(TAG, "Black out all LED timeout: gpio=%d err=%s", ws2812b->gpio_num,
+                         esp_err_to_name(ret));
+            } else {
+                ESP_LOGD(TAG, "Black out all LED successful: gpio=%d", ws2812b->gpio_num);
+            }
         }
         rmt_disable(ws2812b->rmt_channel);
         rmt_del_channel(ws2812b->rmt_channel);
@@ -134,33 +149,35 @@ esp_err_t ws2812b_del(ws2812b_dev_t* ws2812b) {
         gpio_reset_pin(ws2812b->gpio_num);
     }
 
+    ESP_LOGD(TAG, "ws2812b deinitialization successful, gpio=%d", ws2812b->gpio_num);
     /** clear device */
     memset(ws2812b, 0, sizeof(ws2812b_dev_t));
-    ESP_LOGD(TAG, "ws2812b deinitialization successful: deinit channel, encoder and clear device");
     return ESP_OK;
 }
 
-// non-blocking transmit num 1 ~ idx LED data
+// non-blocking transmit num 0 ~ idx LED data
 esp_err_t ws2812b_show_to_idx(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf, uint16_t idx) {
     esp_err_t ret = ESP_OK;
 
     ESP_RETURN_ON_FALSE(ws2812b, ESP_ERR_INVALID_ARG, TAG,
                         "ws2812b show grb rejected: ws2812b pointer is NULL");
     ESP_RETURN_ON_FALSE(ws2812b->rmt_encoder, ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b show grb rejected: ws2812b encoder is not established");
+                        "ws2812b show grb rejected: ws2812b encoder is not established, gpio=%d",
+                        ws2812b->gpio_num);
     ESP_RETURN_ON_FALSE(ws2812b->rmt_channel, ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b show grb rejected: ws2812b channel is not established");
+                        "ws2812b show grb rejected: ws2812b channel is not established, gpio=%d",
+                        ws2812b->gpio_num);
     ESP_RETURN_ON_FALSE(data_buf, ESP_ERR_INVALID_ARG, TAG,
                         "ws2812b show grb rejected: data buffer is NULL");
-    ESP_RETURN_ON_FALSE(idx <= ws2812b->pixel_num, ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b show grb rejected: input idx is invalid");
-
-    if (idx == 0) {
+    if (ws2812b->pixel_num == 0) {
         return ESP_OK;
     }
+    ESP_RETURN_ON_FALSE(idx < ws2812b->pixel_num, ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b show grb rejected: input idx is invalid, gpio=%d",
+                        ws2812b->gpio_num);
 
     ret = rmt_transmit(ws2812b->rmt_channel, ws2812b->rmt_encoder, data_buf,
-                       idx * LD_BOARD_WS2812B_COLOR_BYTES_PER_PIXEL, &rmt_tx_config);
+                       (idx + 1) * LD_BOARD_WS2812B_COLOR_BYTES_PER_PIXEL, &rmt_tx_config);
     ESP_RETURN_ON_ERROR(ret, TAG, "ws2812b show grb rejected: transmission failed, gpio=%d",
                         ws2812b->gpio_num);
     return ESP_OK;
@@ -168,12 +185,12 @@ esp_err_t ws2812b_show_to_idx(const ws2812b_dev_t* ws2812b, const grb8_t* data_b
 
 /**
  * non-blocking transmit all data buffer
- * defaultly, idx == ws2812b->pixel_num
+ * defaultly, idx == ws2812b->pixel_num -1
  * before transmission ends, must not alter data_buf
  */
 esp_err_t ws2812b_show_all(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf) {
     ESP_RETURN_ON_FALSE(ws2812b, ESP_ERR_INVALID_ARG, TAG,
                         "ws2812b show grb rejected: ws2812b pointer is NULL");
-
-    return ws2812b_show_to_idx(ws2812b, data_buf, ws2812b->pixel_num);
+    uint16_t total_idx = ws2812b->pixel_num - 1;
+    return ws2812b_show_to_idx(ws2812b, data_buf, total_idx);
 }

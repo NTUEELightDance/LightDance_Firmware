@@ -20,6 +20,7 @@ typedef struct {
 esp_err_t ws2812b_init(ws2812b_dev_t* ws2812b, gpio_num_t gpio_num, uint16_t pixel_num);
 esp_err_t ws2812b_del(ws2812b_dev_t* ws2812b);
 
-/** Get data and tranmit through RMT */
-esp_err_t ws2812b_show_to_idx(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf, uint16_t idx);
+/** Get data and transmit through RMT */
 esp_err_t ws2812b_show_all(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf);
+// non-blocking transmit num 0 ~ idx LED data
+esp_err_t ws2812b_show_to_idx(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf, uint16_t idx);

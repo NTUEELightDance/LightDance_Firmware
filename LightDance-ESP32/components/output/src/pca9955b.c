@@ -16,7 +16,8 @@ static const pca9955b_buffer_t all_black_buffer = {
 };
 static inline bool unexpected_input_pin(gpio_num_t gpio_pin) {
     return (gpio_pin == GPIO_NUM_6) || (gpio_pin == GPIO_NUM_7) || (gpio_pin == GPIO_NUM_8) ||
-           (gpio_pin == GPIO_NUM_9) || (gpio_pin == GPIO_NUM_10) || (gpio_pin == GPIO_NUM_11);
+           (gpio_pin == GPIO_NUM_9) || (gpio_pin == GPIO_NUM_10) || (gpio_pin == GPIO_NUM_11) ||
+           !GPIO_IS_VALID_OUTPUT_GPIO(gpio_pin);
 }
 static inline bool valid_i2c_address(uint8_t addr) {
     return (addr >= 0x1F && addr <= 0x23) || (addr >= 0x5B && addr <= 0x5F);
@@ -41,9 +42,11 @@ esp_err_t i2c_bus_init(gpio_num_t i2c_gpio_sda, gpio_num_t i2c_gpio_scl,
         i2c_gpio_sda != i2c_gpio_scl, ESP_ERR_INVALID_ARG, TAG,
         "I2C bus initialization rejected: input GPIO_SDA and GPIO_SCL is not distinct");
     ESP_RETURN_ON_FALSE(!unexpected_input_pin(i2c_gpio_sda), ESP_ERR_INVALID_ARG, TAG,
-                        "I2C bus initialization rejected: input GPIO_SDA is not valid");
+                        "I2C bus initialization rejected: input GPIO_SDA is not valid, gpio_sda=%d",
+                        i2c_gpio_sda);
     ESP_RETURN_ON_FALSE(!unexpected_input_pin(i2c_gpio_scl), ESP_ERR_INVALID_ARG, TAG,
-                        "I2C bus initialization rejected: input GPIO_SCL is not valid");
+                        "I2C bus initialization rejected: input GPIO_SCL is not valid, gpio_scl=%d",
+                        i2c_gpio_scl);
 
     *i2c_bus_handle = NULL; /*!< clear previous bus */
 
@@ -63,9 +66,8 @@ esp_err_t i2c_bus_init(gpio_num_t i2c_gpio_sda, gpio_num_t i2c_gpio_scl,
 
     if (ret != ESP_OK) {
         *i2c_bus_handle = NULL;
-        ESP_LOGE(TAG, "I2C bus creation failed: sda_gpio=%d scl_gpio=%d frequency_hz=%lu err=%s",
-                 i2c_gpio_sda, i2c_gpio_scl, (unsigned long)LD_CFG_I2C_FREQ_HZ,
-                 esp_err_to_name(ret));
+        ESP_LOGE(TAG, "I2C bus creation failed: sda_gpio=%d scl_gpio=%d err=%s", i2c_gpio_sda,
+                 i2c_gpio_scl, esp_err_to_name(ret));
         return ret;
     }
 
@@ -82,8 +84,9 @@ esp_err_t pca9955b_init(pca9955b_dev_t* pca9955b, uint8_t i2c_addr,
                         "pca9955b initialization rejected: I2C bus handle pointer is NULL");
     ESP_RETURN_ON_FALSE(pca9955b, ESP_ERR_INVALID_ARG, TAG,
                         "pca9955b initialization rejected: device pointer is NULL");
-    ESP_RETURN_ON_FALSE(valid_i2c_address(i2c_addr), ESP_ERR_INVALID_ARG, TAG,
-                        "pca9955b initialization rejected: I2C address is not valid");
+    ESP_RETURN_ON_FALSE(
+        valid_i2c_address(i2c_addr), ESP_ERR_INVALID_ARG, TAG,
+        "pca9955b initialization rejected: I2C address is not valid, address=0x%02x", i2c_addr);
 
     // clear all device previous data
     memset(pca9955b, 0, sizeof(*pca9955b));
@@ -99,37 +102,38 @@ esp_err_t pca9955b_init(pca9955b_dev_t* pca9955b, uint8_t i2c_addr,
     };
 
     ret = i2c_master_bus_add_device(i2c_bus_handle, &i2c_dev_config, &pca9955b->i2c_dev_handle);
-    ESP_GOTO_ON_ERROR(ret, err, TAG, "I2C device registration unsuccessful: address=0x%02x",
+    ESP_GOTO_ON_ERROR(ret, err, TAG, "I2C device registration unsuccessful, address=0x%02x",
                       pca9955b->i2c_addr);
 
-    ESP_LOGD(TAG, "I2C device registration successful: address=0x%02x", i2c_addr);
+    ESP_LOGD(TAG, "I2C device registration successful, address=0x%02x", i2c_addr);
     ESP_LOGD(TAG, "pca9955b start to send initial all zero signals");
 
     // write all IREF to 0xff
     ret = i2c_master_transmit(pca9955b->i2c_dev_handle, IREF_cmd, sizeof(IREF_cmd),
                               LD_CFG_I2C_TIMEOUT_MS);
-    ESP_GOTO_ON_ERROR(ret, err_dev, TAG, "I2C device set IREF unsuccessful: address=0x%02x",
+    ESP_GOTO_ON_ERROR(ret, err_dev, TAG, "I2C device set IREF unsuccessful, address=0x%02x",
                       pca9955b->i2c_addr);
 
-    ESP_LOGD(TAG, "I2C device set IREF successful: address=0x%02x", i2c_addr);
+    ESP_LOGD(TAG, "I2C device set IREF successful, address=0x%02x", i2c_addr);
     // I2C send all 0 signal to clear LED output (black)
     ret = i2c_master_transmit(pca9955b->i2c_dev_handle, (const uint8_t*)&all_black_buffer,
                               sizeof(pca9955b_buffer_t), LD_CFG_I2C_TIMEOUT_MS);
     ESP_GOTO_ON_ERROR(ret, err_dev, TAG,
-                      "I2C device write all black command unsuccessful: address=0x%02x ",
+                      "I2C device write all black command unsuccessful, address=0x%02x",
                       pca9955b->i2c_addr);
 
+    ESP_LOGD(TAG, "I2C device initialization successful, address=0x%02x", pca9955b->i2c_addr);
     return ESP_OK;
 
 err:
-    pca9955b->i2c_dev_handle = NULL;
+    memset(pca9955b, 0, sizeof(*pca9955b));
     return ret;
 err_dev:
     // If hardware init failed, remove the device from the bus to prevent leaks
     if (pca9955b->i2c_dev_handle) {
         i2c_master_bus_rm_device(pca9955b->i2c_dev_handle);
-        pca9955b->i2c_dev_handle = NULL;
     }
+    memset(pca9955b, 0, sizeof(*pca9955b));
     return ret;
 }
 
@@ -139,7 +143,9 @@ esp_err_t pca9955b_del(pca9955b_dev_t* pca9955b) {
         return ESP_OK;
     } else if (!pca9955b->i2c_dev_handle) {
         ESP_LOGD(TAG,
-                 "pca9955b deinitialization: pca9955b device object does not connect to the bus.");
+                 "pca9955b deinitialization: pca9955b device object does not connect to the bus, "
+                 "address=0x%02x",
+                 pca9955b->i2c_addr);
         memset(pca9955b, 0, sizeof(*pca9955b));
         return ESP_OK;
     } else {
@@ -150,15 +156,19 @@ esp_err_t pca9955b_del(pca9955b_dev_t* pca9955b) {
             ESP_LOGW(TAG, "Black out all LED failed: address=0x%02x err=%s", pca9955b->i2c_addr,
                      esp_err_to_name(ret));
         } else {
-            ESP_LOGD(TAG, "Black out all LED sucessfully: address=0x%02x", pca9955b->i2c_addr);
+            ESP_LOGD(TAG, "Black out all LED successfully: address=0x%02x", pca9955b->i2c_addr);
         }
         ret = ESP_OK;
         ret = i2c_master_bus_rm_device(pca9955b->i2c_dev_handle);
         ESP_RETURN_ON_ERROR(ret, TAG, "I2C device removal failed, address=0x%02x",
                             pca9955b->i2c_addr);
+
+        ESP_LOGD(TAG,
+                 "pca9955b deinitialization successful: disconnect pca9955b device from the bus, "
+                 "address=0x%02x",
+                 pca9955b->i2c_addr);
+        /** Clear device */
         memset(pca9955b, 0, sizeof(*pca9955b));
-        ESP_LOGD(TAG, "pca9955b deinitialization successful: disconnect pca9955b device object "
-                      "from the bus.");
         return ESP_OK;
     }
 }
@@ -167,17 +177,20 @@ esp_err_t pca9955b_del(pca9955b_dev_t* pca9955b) {
 esp_err_t pca9955b_show_all(const pca9955b_dev_t* pca9955b, const grb8_t* data_buf) {
     ESP_RETURN_ON_FALSE(pca9955b, ESP_ERR_INVALID_ARG, TAG,
                         "pca9955b show grb rejected: pca9955b pointer is NULL");
-    ESP_RETURN_ON_FALSE(pca9955b->i2c_dev_handle, ESP_ERR_INVALID_ARG, TAG,
-                        "pca9955b show grb rejected: pca9955b is not connected to the bus");
+    ESP_RETURN_ON_FALSE(
+        pca9955b->i2c_dev_handle, ESP_ERR_INVALID_ARG, TAG,
+        "pca9955b show grb rejected: pca9955b is not connected to the bus, address=0x%02x",
+        pca9955b->i2c_addr);
     ESP_RETURN_ON_FALSE(data_buf, ESP_ERR_INVALID_ARG, TAG,
-                        "pca9955b show grb rejected: input data pointer is NULL");
+                        "pca9955b show grb rejected, input data pointer is NULL, address=0x%02x",
+                        pca9955b->i2c_addr);
 
     esp_err_t ret = ESP_OK;
     // defaultly, set IREF to 255 every time before transmit data
     if (pca9955b->need_reset_IREF) {
         ret = i2c_master_transmit(pca9955b->i2c_dev_handle, IREF_cmd, sizeof(IREF_cmd),
                                   LD_CFG_I2C_TIMEOUT_MS);
-        ESP_RETURN_ON_ERROR(ret, TAG, "I2C device set IREF unsuccessful: address=0x%02x",
+        ESP_RETURN_ON_ERROR(ret, TAG, "I2C device set IREF unsuccessful, address=0x%02x",
                             pca9955b->i2c_addr);
         ESP_LOGD(TAG, "IREF restored: address=0x%02x", pca9955b->i2c_addr);
     }
@@ -189,16 +202,16 @@ esp_err_t pca9955b_show_all(const pca9955b_dev_t* pca9955b, const grb8_t* data_b
     for (uint8_t i = 0; i < LD_BOARD_PCA9955B_RGB_PER_IC; i++) {
         pca9955b_store_grb_as_rgb(&grb_to_rgb_buf, i, data_buf[i]);
     }
-    ESP_LOGD(TAG, "grb data has been converted into rgb: address=0x%02x", pca9955b->i2c_addr);
+    ESP_LOGD(TAG, "grb data has been converted into rgb, address=0x%02x", pca9955b->i2c_addr);
 
     // Transmit Buffer (Burst Write)
     // Send 16 bytes: Command Byte (PWM0 + AUTO_INC) + 15 Color Bytes
     ret = ESP_OK;
     ret = i2c_master_transmit(pca9955b->i2c_dev_handle, (const uint8_t*)&grb_to_rgb_buf,
                               sizeof(pca9955b_buffer_t), LD_CFG_I2C_TIMEOUT_MS);
-    ESP_RETURN_ON_ERROR(ret, TAG, "I2C device transmit buffer unsucessfull: address=0x%02x",
+    ESP_RETURN_ON_ERROR(ret, TAG, "I2C device transmit buffer unsuccessful, address=0x%02x",
                         pca9955b->i2c_addr);
-    ESP_LOGD(TAG, "I2C device transmit buffer successful: address=0x%02x", pca9955b->i2c_addr);
+    ESP_LOGD(TAG, "I2C device transmit buffer successful, address=0x%02x", pca9955b->i2c_addr);
     return ESP_OK;
 }
 
@@ -207,21 +220,25 @@ esp_err_t pca9955b_show_individual(const pca9955b_dev_t* pca9955b, const grb8_t*
                                    uint8_t idx) {
     ESP_RETURN_ON_FALSE(pca9955b, ESP_ERR_INVALID_ARG, TAG,
                         "pca9955b show grb rejected: pca9955b pointer is NULL");
-    ESP_RETURN_ON_FALSE(pca9955b->i2c_dev_handle, ESP_ERR_INVALID_ARG, TAG,
-                        "pca9955b show grb rejected: pca9955b is not connected to the bus");
+    ESP_RETURN_ON_FALSE(
+        pca9955b->i2c_dev_handle, ESP_ERR_INVALID_ARG, TAG,
+        "pca9955b show grb rejected: pca9955b is not connected to the bus, address=0x%02x",
+        pca9955b->i2c_addr);
     ESP_RETURN_ON_FALSE(data_buf, ESP_ERR_INVALID_ARG, TAG,
-                        "pca9955b show grb rejected: input data pointer is NULL");
+                        "pca9955b show grb rejected: input data pointer is NULL, address=0x%02x",
+                        pca9955b->i2c_addr);
     ESP_RETURN_ON_FALSE(idx < LD_BOARD_PCA9955B_RGB_PER_IC, ESP_ERR_INVALID_ARG, TAG,
-                        "pca9955b show grb rejected: index out of range");
+                        "pca9955b show grb rejected: index out of range, address=0x%02x idx=%d",
+                        pca9955b->i2c_addr, idx);
 
     esp_err_t ret = ESP_OK;
     // set IREF to 255 every time before transmit data
     if (pca9955b->need_reset_IREF) {
         ret = i2c_master_transmit(pca9955b->i2c_dev_handle, IREF_cmd, sizeof(IREF_cmd),
                                   LD_CFG_I2C_TIMEOUT_MS);
-        ESP_RETURN_ON_ERROR(ret, TAG, "I2C device set IREF unsuccessful: address=0x%02x",
+        ESP_RETURN_ON_ERROR(ret, TAG, "I2C device set IREF unsuccessful, address=0x%02x",
                             pca9955b->i2c_addr);
-        ESP_LOGD(TAG, "IREF restored: address=0x%02x", pca9955b->i2c_addr);
+        ESP_LOGD(TAG, "IREF restored, address=0x%02x", pca9955b->i2c_addr);
     }
 
     // tx_cmd is a local variable, storing a command byte and a rgb data
@@ -230,16 +247,16 @@ esp_err_t pca9955b_show_individual(const pca9955b_dev_t* pca9955b, const grb8_t*
         (uint8_t)((PCA9955B_PWM0_ADDR + idx * LD_BOARD_PCA9955B_COLOR_BYTES_PER_PIXEL) |
                   PCA9955B_AUTO_INC),
         data_buf->r, data_buf->g, data_buf->b};
-    ESP_LOGD(TAG, "grb data has been changed into rgb: address=0x%02x", pca9955b->i2c_addr);
+    ESP_LOGD(TAG, "grb data has been changed into rgb, address=0x%02x", pca9955b->i2c_addr);
 
     // Transmit Buffer (Burst Write)
-    // Send 16 bytes: Command Byte (PWM0 + AI) + 15 Color Bytes
+    // Send 4 bytes: Command Byte (PWM0 + AI) + 3 Color Bytes
     ret = ESP_OK;
     ret = i2c_master_transmit(pca9955b->i2c_dev_handle, tx_cmd, sizeof(tx_cmd),
                               LD_CFG_I2C_TIMEOUT_MS);
-    ESP_RETURN_ON_ERROR(ret, TAG, "I2C device transmit buffer unsucessfull: address=0x%02x",
+    ESP_RETURN_ON_ERROR(ret, TAG, "I2C device transmit buffer unsuccessful, address=0x%02x",
                         pca9955b->i2c_addr);
-    ESP_LOGD(TAG, "I2C device transmit buffer successful: address=0x%02x", pca9955b->i2c_addr);
+    ESP_LOGD(TAG, "I2C device transmit buffer successful, address=0x%02x", pca9955b->i2c_addr);
 
     return ESP_OK;
 }

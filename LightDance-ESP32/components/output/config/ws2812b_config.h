@@ -7,7 +7,7 @@
 /** Per-strip compile-time maximum pixel capacity. */
 #define LD_BOARD_WS2812B_MAX_PIXEL_NUM 100
 
-/** PCA9955B color payload shape. */
+/** WS2812B color payload shape. */
 #define LD_BOARD_WS2812B_COLOR_BYTES_PER_PIXEL 3
 #define LD_BOARD_WS2812B_BUFFER_DATA_LEN                                                           \
     (LD_BOARD_WS2812B_MAX_PIXEL_NUM * LD_BOARD_WS2812B_COLOR_BYTES_PER_PIXEL)
@@ -34,9 +34,9 @@
 #define WS2812B_ENCODER_STATE_SEND_DATA 0
 #define WS2812B_ENCODER_STATE_SEND_RESET 1
 
-/** Convert WS2812B waveform durations into ticks by rounding up*/
+/** Convert WS2812B waveform durations into ticks by rounding to nearest*/
 #define WS2812B_US_TO_TICKS(us)                                                                    \
-    ((uint32_t)(0.5 + (us) * (LD_BOARD_WS2812B_RMT_RESOLUTION_HZ) / 1000000))
+    ((uint32_t)(0.5 + (us) * (double)(LD_BOARD_WS2812B_RMT_RESOLUTION_HZ) / 1000000))
 
 /** WS2812B encoder voltage config*/
 #define RMT_BYTES_ENCODER_CONFIG_DEFAULT()                                                         \
