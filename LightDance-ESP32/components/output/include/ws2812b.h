@@ -21,6 +21,5 @@ esp_err_t ws2812b_init(ws2812b_dev_t* ws2812b, gpio_num_t gpio_num, uint16_t pix
 esp_err_t ws2812b_del(ws2812b_dev_t* ws2812b);
 
 /** Get data and tranmit through RMT */
-esp_err_t ws2812b_show_individual(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf,
-                                  uint16_t idx);
+esp_err_t ws2812b_show_to_idx(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf, uint16_t idx);
 esp_err_t ws2812b_show_all(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf);

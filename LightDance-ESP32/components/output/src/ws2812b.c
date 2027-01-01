@@ -139,3 +139,41 @@ esp_err_t ws2812b_del(ws2812b_dev_t* ws2812b) {
     ESP_LOGD(TAG, "ws2812b deinitialization successful: deinit channel, encoder and clear device");
     return ESP_OK;
 }
+
+// non-blocking transmit num 1 ~ idx LED data
+esp_err_t ws2812b_show_to_idx(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf, uint16_t idx) {
+    esp_err_t ret = ESP_OK;
+
+    ESP_RETURN_ON_FALSE(ws2812b, ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b show grb rejected: ws2812b pointer is NULL");
+    ESP_RETURN_ON_FALSE(ws2812b->rmt_encoder, ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b show grb rejected: ws2812b encoder is not established");
+    ESP_RETURN_ON_FALSE(ws2812b->rmt_channel, ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b show grb rejected: ws2812b channel is not established");
+    ESP_RETURN_ON_FALSE(data_buf, ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b show grb rejected: data buffer is NULL");
+    ESP_RETURN_ON_FALSE(idx <= ws2812b->pixel_num, ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b show grb rejected: input idx is invalid");
+
+    if (idx == 0) {
+        return ESP_OK;
+    }
+
+    ret = rmt_transmit(ws2812b->rmt_channel, ws2812b->rmt_encoder, data_buf,
+                       idx * LD_BOARD_WS2812B_COLOR_BYTES_PER_PIXEL, &rmt_tx_config);
+    ESP_RETURN_ON_ERROR(ret, TAG, "ws2812b show grb rejected: transmission failed, gpio=%d",
+                        ws2812b->gpio_num);
+    return ESP_OK;
+}
+
+/**
+ * non-blocking transmit all data buffer
+ * defaultly, idx == ws2812b->pixel_num
+ * before transmission ends, must not alter data_buf
+ */
+esp_err_t ws2812b_show_all(const ws2812b_dev_t* ws2812b, const grb8_t* data_buf) {
+    ESP_RETURN_ON_FALSE(ws2812b, ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b show grb rejected: ws2812b pointer is NULL");
+
+    return ws2812b_show_to_idx(ws2812b, data_buf, ws2812b->pixel_num);
+}
