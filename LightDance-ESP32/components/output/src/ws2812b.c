@@ -4,6 +4,12 @@
 #include <string.h>
 static const char* TAG = "WS2812B";
 
+static const rmt_transmit_config_t rmt_tx_config = {
+    .loop_count = 0,
+    .flags = {.eot_level = 0, .queue_nonblocking = 1},
+};
+static const uint8_t all_black_command_buf[LD_BOARD_WS2812B_COLOR_BYTES_PER_PIXEL *
+                                           LD_BOARD_WS2812B_MAX_PIXEL_NUM] = {0};
 // TODO
 static inline bool expected_gpio_pin(gpio_num_t pin) {
     return true;
@@ -14,36 +20,91 @@ static esp_err_t rmt_new_ws2812b_channel(rmt_channel_handle_t* channel, gpio_num
     ESP_RETURN_ON_FALSE(expected_gpio_pin(gpio_num), ESP_ERR_INVALID_ARG, TAG,
                         "ws2812b initialization failed: invalid gpio input pin");
 
-    rmt_tx_channel_config_t tx_config = {.gpio_num = gpio_num,
-                                         .clk_src = RMT_CLK_SRC_DEFAULT,
-                                         .resolution_hz = LD_BOARD_WS2812B_RMT_RESOLUTION_HZ,
-                                         .mem_block_symbols = LD_BOARD_RMT_MEM_BLOCK_SYMBOLS,
-                                         .trans_queue_depth = LD_BOARD_RMT_TRANS_QUEUE_DEPTH,
-                                         .intr_priority = LD_BOARD_RMT_INTR_PRIORITY,
-                                         .flags.with_dma = 0};
+    rmt_tx_channel_config_t tx_channel_config = {
+        .gpio_num = gpio_num,
+        .clk_src = RMT_CLK_SRC_DEFAULT,
+        .resolution_hz = LD_BOARD_WS2812B_RMT_RESOLUTION_HZ,
+        .mem_block_symbols = LD_BOARD_RMT_MEM_BLOCK_SYMBOLS,
+        .trans_queue_depth = LD_BOARD_RMT_TRANS_QUEUE_DEPTH,
+        .intr_priority = LD_BOARD_RMT_INTR_PRIORITY,
+        .flags.with_dma = 0,
+    };
 
     // create tx_channel, or return error
-    ESP_RETURN_ON_ERROR(rmt_new_tx_channel(&tx_config, channel), TAG,
+    ESP_RETURN_ON_ERROR(rmt_new_tx_channel(&tx_channel_config, channel), TAG,
                         "RMT TX channel creation failed: gpio=%d", gpio_num);
     return ESP_OK;
 }
 
 esp_err_t ws2812b_init(ws2812b_dev_t* ws2812b, gpio_num_t gpio_num, uint16_t pixel_num) {
+    esp_err_t ret = ESP_OK;
+    bool rmt_enabled = false;
+
     ESP_RETURN_ON_FALSE(ws2812b, ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b initialization failed: device pointer is NULL");
+                        "ws2812b initialization unsuccessful: device pointer is NULL");
     ESP_RETURN_ON_FALSE(expected_gpio_pin(gpio_num), ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b initialization failed: invalid gpio input pin");
-    ESP_RETURN_ON_FALSE(pixel_num <= 300, ESP_ERR_INVALID_ARG, TAG,
-                        "ws2812b initialization failed: device pointer is NULL");
+                        "ws2812b initialization unsuccessful: invalid gpio input pin");
+    ESP_RETURN_ON_FALSE(pixel_num <= LD_BOARD_WS2812B_MAX_PIXEL_NUM, ESP_ERR_INVALID_ARG, TAG,
+                        "ws2812b initialization unsuccessful: invalid LED pixel number");
 
     /** clear device */
     memset(ws2812b, 0, sizeof(ws2812b_dev_t));
 
     ws2812b->gpio_num = gpio_num;
     ws2812b->pixel_num = pixel_num;
+    /** if pixel_num == 0, does not establish encoder and channel */
+    if (pixel_num == 0)
+        return ESP_OK;
 
-    esp_err_t ret = ESP_OK;
-    ret = rmt_new_ws2812b_encoder(ws2812b->rmt_encoder);
-    if (ret != ESP_OK) {
+    /** establish ws2812b rmt_encoder */
+    ESP_GOTO_ON_ERROR(rmt_new_ws2812b_encoder(&ws2812b->rmt_encoder), err, TAG,
+                      "ws2812b initialization unsuccessful: RMT encoder failed, gpio=%d", gpio_num);
+
+    /** establish ws2812b rmt_channel */
+    ESP_GOTO_ON_ERROR(rmt_new_ws2812b_channel(&ws2812b->rmt_channel, ws2812b->gpio_num), err, TAG,
+                      "ws2812b initialization unsuccessful: RMT channel setup failed, gpio=%d",
+                      gpio_num);
+    /** set lowest GPIO drive strength to prevent overshoot */
+    ESP_GOTO_ON_ERROR(
+        gpio_set_drive_capability(gpio_num, GPIO_DRIVE_CAP_0), err, TAG,
+        "ws2812b initialization unsuccessful: GPIO drive capability setup failed, gpio=%d",
+        gpio_num);
+
+    /** enable RMT */
+    ESP_GOTO_ON_ERROR(rmt_enable(ws2812b->rmt_channel), err, TAG,
+                      "ws2812b initialization unsuccessful: RMT channel enable failed, gpio=%d",
+                      gpio_num);
+
+    rmt_enabled = true;
+
+    /** Send LED initial all zero signal */
+    ESP_GOTO_ON_ERROR(
+        rmt_transmit(ws2812b->rmt_channel, ws2812b->rmt_encoder, all_black_command_buf,
+                     pixel_num * LD_BOARD_WS2812B_COLOR_BYTES_PER_PIXEL, &rmt_tx_config),
+        err, TAG,
+        "ws2812b initialization unsuccessful: initial blackout transmission failed, gpio=%d "
+        "pixels=%u",
+        gpio_num, pixel_num);
+
+    /** non-blocking transmit, wait until all data are sent */
+    ESP_GOTO_ON_ERROR(rmt_tx_wait_all_done(ws2812b->rmt_channel, LD_CFG_RMT_TIMEOUT_MS), err, TAG,
+                      "ws2812b initialization unsuccessful: initial blackout transmission timeout, "
+                      "gpio=%d pixels=%u",
+                      gpio_num, pixel_num);
+
+    return ESP_OK;
+
+err:
+    if (rmt_enabled) {
+        rmt_disable(ws2812b->rmt_channel);
     }
+    if (ws2812b->rmt_channel) {
+        rmt_del_channel(ws2812b->rmt_channel);
+        ws2812b->rmt_channel = NULL;
+    }
+    if (ws2812b->rmt_encoder) {
+        rmt_del_encoder(ws2812b->rmt_encoder);
+        ws2812b->rmt_encoder = NULL;
+    }
+    return ret;
 }

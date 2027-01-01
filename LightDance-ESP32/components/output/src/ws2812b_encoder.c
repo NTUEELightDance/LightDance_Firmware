@@ -59,7 +59,7 @@ static RMT_ENCODER_FUNC_ATTR size_t ws2812b_encoder_encode(rmt_encoder_t* rmt_en
                 state |= RMT_ENCODING_MEM_FULL;
                 break; /*!< Abort on RMT symbol memory full */
             }
-        /** fall-through  */
+        /* fall-through  */
         case WS2812B_ENCODER_STATE_SEND_RESET: /*!< complete encoding, send WS2812B reset symbol */
             encoded_symbols +=
                 copy_encoder->encode(copy_encoder, rmt_channel, &ws2812b_encoder->reset_code,
