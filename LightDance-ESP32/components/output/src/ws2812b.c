@@ -8,8 +8,7 @@ static const rmt_transmit_config_t rmt_tx_config = {
     .loop_count = 0,
     .flags = {.eot_level = 0, .queue_nonblocking = 1},
 };
-static const uint8_t all_black_command_buf[LD_BOARD_WS2812B_COLOR_BYTES_PER_PIXEL *
-                                           LD_BOARD_WS2812B_MAX_PIXEL_NUM] = {0};
+static const uint8_t all_black_command_buf[LD_BOARD_WS2812B_BUFFER_DATA_LEN] = {0};
 // TODO
 static inline bool expected_gpio_pin(gpio_num_t pin) {
     return true;
@@ -52,9 +51,6 @@ esp_err_t ws2812b_init(ws2812b_dev_t* ws2812b, gpio_num_t gpio_num, uint16_t pix
 
     ws2812b->gpio_num = gpio_num;
     ws2812b->pixel_num = pixel_num;
-    /** if pixel_num == 0, does not establish encoder and channel */
-    if (pixel_num == 0)
-        return ESP_OK;
 
     /** establish ws2812b rmt_encoder */
     ESP_GOTO_ON_ERROR(rmt_new_ws2812b_encoder(&ws2812b->rmt_encoder), err, TAG,
@@ -80,7 +76,7 @@ esp_err_t ws2812b_init(ws2812b_dev_t* ws2812b, gpio_num_t gpio_num, uint16_t pix
     /** Send LED initial all zero signal */
     ESP_GOTO_ON_ERROR(
         rmt_transmit(ws2812b->rmt_channel, ws2812b->rmt_encoder, all_black_command_buf,
-                     pixel_num * LD_BOARD_WS2812B_COLOR_BYTES_PER_PIXEL, &rmt_tx_config),
+                     LD_BOARD_WS2812B_BUFFER_DATA_LEN, &rmt_tx_config),
         err, TAG,
         "ws2812b initialization unsuccessful: initial blackout transmission failed, gpio=%d "
         "pixels=%u",
@@ -107,4 +103,39 @@ err:
         ws2812b->rmt_encoder = NULL;
     }
     return ret;
+}
+
+esp_err_t ws2812b_del(ws2812b_dev_t* ws2812b) {
+    esp_err_t ret = ESP_OK;
+
+    if (!ws2812b) {
+        ESP_LOGD(TAG, "ws2812b deinitialization successful: ws2812b device does not exist");
+        return ESP_OK;
+    }
+
+    /** best effort send all black signal */
+    if (ws2812b->rmt_channel && ws2812b->rmt_encoder) {
+        ret = rmt_transmit(ws2812b->rmt_channel, ws2812b->rmt_encoder, all_black_command_buf,
+                           LD_BOARD_WS2812B_BUFFER_DATA_LEN, &rmt_tx_config);
+        if (ret != ESP_OK) {
+            ESP_LOGW(TAG, "Black out all LED failed: gpio=%d err=%s", ws2812b->gpio_num,
+                     esp_err_to_name(ret));
+        }
+        ret = rmt_tx_wait_all_done(ws2812b->rmt_channel, LD_CFG_RMT_TIMEOUT_MS);
+        if (ret != ESP_OK) {
+            ESP_LOGW(TAG, "Black out all LED timeout: gpio=%d err=%s", ws2812b->gpio_num,
+                     esp_err_to_name(ret));
+        } else {
+            ESP_LOGD(TAG, "Black out all LED successful: gpio=%d", ws2812b->gpio_num);
+        }
+        rmt_disable(ws2812b->rmt_channel);
+        rmt_del_channel(ws2812b->rmt_channel);
+        rmt_del_encoder(ws2812b->rmt_encoder);
+        gpio_reset_pin(ws2812b->gpio_num);
+    }
+
+    /** clear device */
+    memset(ws2812b, 0, sizeof(ws2812b_dev_t));
+    ESP_LOGD(TAG, "ws2812b deinitialization successful: deinit channel, encoder and clear device");
+    return ESP_OK;
 }
