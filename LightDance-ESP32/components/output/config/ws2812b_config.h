@@ -5,12 +5,12 @@
 /** Number of WS2812B strips driven by RMT. */
 #define LD_BOARD_WS2812B_NUM 8
 /** Per-strip compile-time maximum pixel capacity. */
-#define LD_BOARD_WS2812B_MAX_PIXEL_NUM 100
+#define LD_BOARD_WS2812B_MAX_PIXEL_NUM 300
 
 /** WS2812B RMT timing and channel capacity. */
 #define LD_BOARD_WS2812B_RMT_RESOLUTION_HZ 1e7
-#define LD_BOARD_RMT_MEM_BLOCK_SYMBOLS 64
-#define LD_BOARD_RMT_TRANS_QUEUE_DEPTH 8
+#define LD_BOARD_RMT_MEM_BLOCK_SYMBOLS 128
+#define LD_BOARD_RMT_TRANS_QUEUE_DEPTH 4
 
 /** WS2812B waveform timings in microseconds. */
 #define LD_BOARD_WS2812B_T0H_US 0.3
