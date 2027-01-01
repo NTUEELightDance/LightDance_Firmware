@@ -6,10 +6,10 @@
 #include "pca9955b.h"
 static const char* TAG = "PCA9955B";
 
-/*< 2-byte IREF reset command to send over I2C */
+/** 2-byte IREF reset command to send over I2C */
 static const uint8_t IREF_cmd[2] = {PCA9955B_IREFALL_ADDR, 0xff};
 
-/*< a buffer contain 1-byte command_byte + 15-byte 0s to send over I2C */
+/** a buffer contain 1-byte command_byte + 15-byte 0s to send over I2C */
 static const pca9955b_buffer_t all_black_buffer = {
     .command_byte = PCA9955B_PWM0_AUTO_INC_CMD,
     .data = {0},
@@ -35,7 +35,7 @@ esp_err_t i2c_bus_init(gpio_num_t i2c_gpio_sda, gpio_num_t i2c_gpio_scl,
     ESP_RETURN_ON_FALSE(i2c_bus_handle, ESP_ERR_INVALID_ARG, TAG,
                         "I2C bus initialization rejected: output handle pointer is NULL");
 
-    // check gpio input pin(only prevent wrong input when calling this bus_init, cannot prevent
+    // check gpio input pin (only prevent wrong input when calling this bus_init, cannot prevent
     // wrong wiring)
     ESP_RETURN_ON_FALSE(
         i2c_gpio_sda != i2c_gpio_scl, ESP_ERR_INVALID_ARG, TAG,
@@ -45,9 +45,9 @@ esp_err_t i2c_bus_init(gpio_num_t i2c_gpio_sda, gpio_num_t i2c_gpio_scl,
     ESP_RETURN_ON_FALSE(!unexpected_input_pin(i2c_gpio_scl), ESP_ERR_INVALID_ARG, TAG,
                         "I2C bus initialization rejected: input GPIO_SCL is not valid");
 
-    *i2c_bus_handle = NULL; // clear previous bus
+    *i2c_bus_handle = NULL; /*!< clear previous bus */
 
-    //  2. Configuration
+    // Configuration
     i2c_master_bus_config_t i2c_bus_config = {
         .i2c_port = I2C_NUM_0,                               /*!< Use I2C port 0 */
         .sda_io_num = i2c_gpio_sda,                          /*!< SDA GPIO pin */
@@ -163,7 +163,7 @@ esp_err_t pca9955b_del(pca9955b_dev_t* pca9955b) {
 }
 
 // data_buf must be 5 grb8_t
-esp_err_t pca9955b_show_all(pca9955b_dev_t* pca9955b, const grb8_t* data_buf) {
+esp_err_t pca9955b_show_all(const pca9955b_dev_t* pca9955b, const grb8_t* data_buf) {
     ESP_RETURN_ON_FALSE(pca9955b, ESP_ERR_INVALID_ARG, TAG,
                         "pca9955b show grb rejected: pca9955b pointer is NULL");
     ESP_RETURN_ON_FALSE(pca9955b->i2c_dev_handle, ESP_ERR_INVALID_ARG, TAG,
@@ -202,8 +202,8 @@ esp_err_t pca9955b_show_all(pca9955b_dev_t* pca9955b, const grb8_t* data_buf) {
 }
 
 // data_buf must be only grb8_t
-esp_err_t pca9955b_show_individual(pca9955b_dev_t* pca9955b, const grb8_t* data_buf,
-                                   const uint8_t idx) {
+esp_err_t pca9955b_show_individual(const pca9955b_dev_t* pca9955b, const grb8_t* data_buf,
+                                   uint8_t idx) {
     ESP_RETURN_ON_FALSE(pca9955b, ESP_ERR_INVALID_ARG, TAG,
                         "pca9955b show grb rejected: pca9955b pointer is NULL");
     ESP_RETURN_ON_FALSE(pca9955b->i2c_dev_handle, ESP_ERR_INVALID_ARG, TAG,

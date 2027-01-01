@@ -26,16 +26,16 @@ typedef struct {
     bool need_reset_IREF;
 } pca9955b_dev_t;
 
-// initialize bus
+/** initialize bus */
 esp_err_t i2c_bus_init(gpio_num_t i2c_gpio_sda, gpio_num_t i2c_gpio_scl,
                        i2c_master_bus_handle_t* i2c_bus_handle);
 
-// Device lifecycle
+/** Device lifecycle */
 esp_err_t pca9955b_init(pca9955b_dev_t* pca9955b, uint8_t i2c_addr,
                         i2c_master_bus_handle_t i2c_bus_handle);
 esp_err_t pca9955b_del(pca9955b_dev_t* pca9955b);
 
-// get frame data and transmit through i2c
-esp_err_t pca9955b_show_individual(pca9955b_dev_t* pca9955b, const grb8_t* data_buf,
-                                   const uint8_t idx);
-esp_err_t pca9955b_show_all(pca9955b_dev_t* pca9955b, const grb8_t* data_buf);
+/** get frame data and transmit through i2c */
+esp_err_t pca9955b_show_individual(const pca9955b_dev_t* pca9955b, const grb8_t* data_buf,
+                                   uint8_t idx);
+esp_err_t pca9955b_show_all(const pca9955b_dev_t* pca9955b, const grb8_t* data_buf);
