@@ -13,10 +13,10 @@
 #define LD_BOARD_RMT_TRANS_QUEUE_DEPTH 8
 
 /** WS2812B waveform timings in microseconds. */
-#define LD_BOARD_WS2812B_T0H_US 0.3f
-#define LD_BOARD_WS2812B_T0L_US 0.9f
-#define LD_BOARD_WS2812B_T1H_US 0.9f
-#define LD_BOARD_WS2812B_T1L_US 0.3f
+#define LD_BOARD_WS2812B_T0H_US 0.3
+#define LD_BOARD_WS2812B_T0L_US 0.9
+#define LD_BOARD_WS2812B_T1H_US 0.9
+#define LD_BOARD_WS2812B_T1L_US 0.3
 /** WS2812B reset low duration in microseconds. */
 #define LD_BOARD_WS2812B_RESET_US 50
 
@@ -52,8 +52,7 @@
     }
 
 /*! Reset code length for WS2812B: 50 us (converted to configured RMT ticks) */
-#define WS2812B_RESET_TICKS                                                                        \
-    (LD_BOARD_WS2812B_RMT_RESOLUTION_HZ / 1e6 * LD_BOARD_WS2812B_RESET_US / 2)
+#define WS2812B_RESET_TICKS WS2812B_US_TO_TICKS(LD_BOARD_WS2812B_RESET_US / 2.0)
 
 /** 50us low voltage */
 #define WS2812B_RESET_CODE_DEFAULT()                                                               \

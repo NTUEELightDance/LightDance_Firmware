@@ -17,4 +17,4 @@
  * @param ret_encoder  Pointer to receive the created RMT encoder handle
  * @return ESP_OK on success, or driver/memory error
  */
-esp_err_t rmt_new_encoder(rmt_encoder_handle_t* ret_encoder);
+esp_err_t rmt_new_ws2812b_encoder(rmt_encoder_handle_t* ret_encoder);
